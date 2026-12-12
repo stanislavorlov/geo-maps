@@ -1,5 +1,5 @@
 from sqlalchemy.ext.asyncio.session import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import func, select
 from .models import Location
 
 class LocationRepository:
@@ -22,3 +22,27 @@ class LocationRepository:
         
         result = await self.db.execute(query)
         return result.scalars().first()
+
+    async def fetch_locations(self, ids: list[int]) -> list[Location]:
+        # Fetch full geometry/metadata from PostgresSQL using Primary Key index
+        stmt = select(
+            Location.id,
+            Location.name,
+            Location.description,
+            func.ST_Y(Location.geom).label("lat"),
+            func.ST_X(Location.geom).label("lon"),
+        ).where(Location.id.in_(ids))
+
+        result = await self.db.execute(stmt)
+        return result.all()
+
+        # return [
+        #     {
+        #         "id": row.id,
+        #         "name": row.name,
+        #         "description": row.description,
+        #         "lat": row.lat,
+        #         "lon": row.lon,
+        #     }
+        #     for row in result.all()
+        # ]
