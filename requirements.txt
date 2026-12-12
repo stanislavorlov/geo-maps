@@ -53,3 +53,5 @@ shapely==2.1.2
 numpy==2.5.1
 scipy~=1.18.1
 pytest~=9.1.1
+psycopg2-binary~=2.9.13
+marisa-trie~=1.4.2
