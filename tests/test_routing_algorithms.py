@@ -339,13 +339,13 @@ async def test_websocket_progress_streaming(algo):
     graph = Graph(nodes={1: n1, 2: n2, 3: n3}, edges=[e1, e2])
     ws = MockWebSocket()
     
-    async def notify_progress(node, edge_coordinates, num_visited, current_distance):
+    async def notify_progress(notification):
         await ws.send_json({
             "type": "progress",
-            "node": [node.lat, node.lon],
-            "edge": edge_coordinates,
-            "nodes_visited_count": num_visited,
-            "current_distance": current_distance,
+            "node": [notification.node.lat, notification.node.lon],
+            "edge": notification.coordinates,
+            "nodes_visited_count": notification.num_visited,
+            "current_distance": notification.current_distance,
         })
 
     result = await algo.find_route(graph, n1, n3, travel_mode="driving", on_node_visited=notify_progress)
