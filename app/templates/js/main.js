@@ -315,20 +315,55 @@ async function onMapClick(e) {
 map.on('click', onMapClick);
 
 // Handle search input typing (Search/Forward Geocoding)
-let searchTimeout;
-async function handleSearchInput(e) {
-    const query = e.target.value;
-    if (!query) return;
+const SEARCH_DEBOUNCE_MS = 500;
+const MIN_SEARCH_LENGTH = 2;
+const searchStateByInput = new WeakMap();
 
-    clearTimeout(searchTimeout);
-    searchTimeout = setTimeout(async () => {
+function getSearchState(input) {
+    let state = searchStateByInput.get(input);
+    if (!state) {
+        state = { timeoutId: null, abortController: null, lastQuery: '' };
+        searchStateByInput.set(input, state);
+    }
+    return state;
+}
+
+function handleSearchInput(e) {
+    const input = e.target;
+    const query = input.value.trim();
+    const state = getSearchState(input);
+
+    clearTimeout(state.timeoutId);
+    if (state.abortController) {
+        state.abortController.abort();
+        state.abortController = null;
+    }
+
+    if (query.length < MIN_SEARCH_LENGTH) {
+        state.lastQuery = '';
+        return;
+    }
+
+    if (query === state.lastQuery) {
+        return;
+    }
+
+    state.timeoutId = setTimeout(async () => {
+        const controller = new AbortController();
+        state.abortController = controller;
+        state.lastQuery = query;
+
         console.log(`Searching for: ${query}`);
         try {
             const response = await fetch(`/api/search`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ query: query })
+                body: JSON.stringify({ query }),
+                signal: controller.signal
             });
+            if (!response.ok) {
+                throw new Error(`Search failed with status ${response.status}`);
+            }
             const data = await response.json();
             console.log("Search API response:", data);
             if (data.results && data.results.length > 0) {
@@ -337,14 +372,21 @@ async function handleSearchInput(e) {
                     .bindPopup(`Search Result: ${firstResult.name}`).openPopup();
                 map.setView([firstResult.lat, firstResult.lng], 13);
 
-                e.target.dataset.lat = firstResult.lat;
-                e.target.dataset.lng = firstResult.lng;
-                e.target.value = firstResult.address;
+                input.dataset.lat = firstResult.lat;
+                input.dataset.lng = firstResult.lng;
+                input.value = firstResult.address;
+                state.lastQuery = firstResult.address.trim();
             }
         } catch (error) {
-            console.error("Search error:", error);
+            if (error.name !== 'AbortError') {
+                console.error("Search error:", error);
+            }
+        } finally {
+            if (state.abortController === controller) {
+                state.abortController = null;
+            }
         }
-    }, 500); // 500ms debounce
+    }, SEARCH_DEBOUNCE_MS);
 }
 
 document.getElementById('from-input').addEventListener('input', handleSearchInput);
